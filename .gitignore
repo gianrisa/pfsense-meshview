@@ -1,0 +1,13 @@
+# Build artifacts
+/meshview
+/dist/
+
+# Editor cruft
+*.swp
+*.swo
+.DS_Store
+.idea/
+.vscode/
+
+# Local test config
+*.local.conf

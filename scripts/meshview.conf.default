@@ -1,0 +1,45 @@
+{
+  "verbose": false,
+  "api": {
+    "listen": "127.0.0.1:8088"
+  },
+  "capture": {
+    "interface": ""
+  },
+  "ssdp": {
+    "dedup_secs": 60,
+    "include_st": "",
+    "exclude_st": "",
+    "include_server": ""
+  },
+  "mdns": {
+    "enabled": true,
+    "dedup_secs": 60
+  },
+  "lldp": {
+    "enabled": true,
+    "interface": "",
+    "dedup_secs": 60
+  },
+  "dhcp": {
+    "enabled": true,
+    "path": "",
+    "interval_secs": 30
+  },
+  "tr064": {
+    "enabled": false,
+    "interval_secs": 60,
+
+    "base_url": "",
+    "username": "",
+    "password": "",
+
+    "endpoints": []
+  },
+  "store": {
+    "stale_after_secs": 1800,
+    "max_devices": 4096,
+    "persist_path": "/var/db/meshview/state.json",
+    "persist_interval_secs": 60
+  }
+}

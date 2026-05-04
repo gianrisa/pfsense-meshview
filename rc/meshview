@@ -1,0 +1,104 @@
+#!/bin/sh
+#
+# PROVIDE: meshview
+# REQUIRE: NETWORKING SERVERS
+# BEFORE:  DAEMON
+# KEYWORD: shutdown
+#
+# rc.d script for the pfsense-meshview collector.
+# Install at: /usr/local/etc/rc.d/meshview
+#
+# Enable with:  sysrc meshview_enable=YES
+# Start with:   service meshview start
+
+. /etc/rc.subr
+
+name="meshview"
+rcvar="${name}_enable"
+
+load_rc_config "$name"
+
+: ${meshview_enable:="NO"}
+: ${meshview_user:="root"}
+: ${meshview_config:="/usr/local/etc/meshview/meshview.conf"}
+: ${meshview_iface:=""}
+: ${meshview_listen:=""}
+: ${meshview_logfile:="/var/log/meshview.log"}
+
+# IMPORTANT: pidfile contains the CHILD's PID (the meshview binary itself),
+# not the daemon(8) supervisor's. We use daemon's -p (lowercase) for that.
+# The supervisor PID is also written separately via -P so daemon(8) can
+# manage its own restarts; rc.d only needs to know the child PID for stops.
+pidfile="/var/run/${name}.pid"
+supervisor_pidfile="/var/run/${name}-supervisor.pid"
+
+command="/usr/sbin/daemon"
+procname="/usr/local/sbin/meshview"
+
+# daemon(8) flags:
+#   -S            log via syslog (we route stdout to a logfile via -o anyway)
+#   -P <file>     write the SUPERVISOR's pid here
+#   -p <file>     write the CHILD's pid here  ← this is what rc.subr uses
+#   -T <tag>      syslog tag
+#   -r            restart child on exit
+#   -o <file>     redirect child stdout/stderr to this file
+command_args="-S -r \
+    -P ${supervisor_pidfile} \
+    -p ${pidfile} \
+    -T ${name} \
+    -o ${meshview_logfile} \
+    -- ${procname} -config ${meshview_config}"
+
+# Optional flag overrides from rc.conf.
+if [ -n "${meshview_iface}" ]; then
+    command_args="${command_args} -iface ${meshview_iface}"
+fi
+if [ -n "${meshview_listen}" ]; then
+    command_args="${command_args} -listen ${meshview_listen}"
+fi
+
+# Custom stop: kill BOTH the supervisor (so it doesn't immediately respawn
+# the child) AND the child itself, then clean up both pidfiles.
+stop_cmd="meshview_stop"
+meshview_stop() {
+    local sup_pid child_pid
+    if [ -r "${supervisor_pidfile}" ]; then
+        sup_pid=$(cat "${supervisor_pidfile}")
+    fi
+    if [ -r "${pidfile}" ]; then
+        child_pid=$(cat "${pidfile}")
+    fi
+
+    # Stop the supervisor first so it doesn't respawn the child after we
+    # kill it. SIGTERM gives daemon(8) a clean shutdown path.
+    if [ -n "${sup_pid}" ] && kill -0 "${sup_pid}" 2>/dev/null; then
+        echo "Stopping ${name} supervisor (pid ${sup_pid})."
+        kill -TERM "${sup_pid}" 2>/dev/null
+    fi
+
+    if [ -n "${child_pid}" ] && kill -0 "${child_pid}" 2>/dev/null; then
+        echo "Stopping ${name} (pid ${child_pid})."
+        kill -TERM "${child_pid}" 2>/dev/null
+        # Wait up to 5s for graceful exit, then SIGKILL.
+        local i=0
+        while kill -0 "${child_pid}" 2>/dev/null && [ $i -lt 50 ]; do
+            sleep 0.1
+            i=$((i + 1))
+        done
+        if kill -0 "${child_pid}" 2>/dev/null; then
+            echo "  forcing kill -9 ${child_pid}"
+            kill -KILL "${child_pid}" 2>/dev/null
+        fi
+    fi
+
+    # Belt-and-braces: also kill any lingering meshview processes by name,
+    # in case the pidfile is stale. This handles the case where the user
+    # killed the supervisor manually but the child is still running.
+    pkill -TERM -f "${procname}" 2>/dev/null
+    sleep 0.2
+    pkill -KILL -f "${procname}" 2>/dev/null
+
+    rm -f "${pidfile}" "${supervisor_pidfile}"
+}
+
+run_rc_command "$1"
